@@ -64,7 +64,7 @@ describe('generated help', () => {
       )
       expect(result.stdout).toContain('Project directory [required]')
       expect(result.stdout).toContain(
-        '[choices: text, json] [default: text]',
+        '[choices: "text", "json"] [default: "text"]',
       )
       expect(result.stdout).toContain('--port, -p <number>')
       expect(result.stdout).toContain('[default: 8080]')

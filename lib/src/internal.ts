@@ -20,7 +20,12 @@ function show_help(ctx: HandlerContext<_HelpArgs, {}, []>): void {
     ctx._.collector.submit(scope.errors)
     return
   }
-  process.stdout.write(help_text(scope.value))
+  process.stdout.write(
+    help_text(
+      scope.value,
+      process.stdout.isTTY ? process.stdout.columns : 80,
+    ),
+  )
 }
 
 const help_command: _ExecutableCommand = {

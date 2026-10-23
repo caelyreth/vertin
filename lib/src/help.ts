@@ -1,20 +1,31 @@
 /**
  * @license MIT
- * @file Pure schema-driven help rendering for a command scope.
+ * @file Schema-driven help with a fixed, terminal-aware presentation.
  * @author Yu <me@iki.moe>
  * @copyright Yu 2026
  */
 
-import { create_formatter, type _Formatter } from './renderer'
-import { flag_names, is_boolean, resolver_unit } from './schema'
+import {
+  flag_names,
+  is_array_resolver,
+  is_boolean,
+  resolver_unit,
+} from './schema'
 import type { _ContextScope, Argument, Flag } from './types'
 import { to_array } from './utils'
 
+type _Row = readonly [string, string]
+
+interface _HelpWriter {
+  readonly width: number
+  readonly lines: string[]
+}
+
 function argument_label(key: string, param: Argument): string {
-  const name = Array.isArray(param.resolver) ? `${key}...` : key
-  const required =
-    (param.required ?? true) && !Object.hasOwn(param, 'fallback')
-  return required ? `<${name}>` : `[${name}]`
+  const name = is_array_resolver(param.resolver) ? `${key}...` : key
+  return (param.required ?? true) && !Object.hasOwn(param, 'fallback')
+    ? `<${name}>`
+    : `[${name}]`
 }
 
 function value_label(flag: Flag): string {
@@ -26,77 +37,200 @@ function value_label(flag: Flag): string {
       : resolver === String || resolver === undefined
         ? 'string'
         : 'value'
-  return ` <${name}${Array.isArray(flag.resolver) ? '...' : ''}>`
+  // Repeatable options still take one value per occurrence, not a list.
+  return ` <${name}>`
+}
+
+function default_text(value: unknown): string {
+  if (typeof value === 'function') return '[function]'
+  if (value === undefined) return 'undefined'
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return String(value)
+  }
+  if (typeof value === 'bigint' || typeof value === 'symbol') {
+    return String(value)
+  }
+  try {
+    return (
+      JSON.stringify(value, (_, item: unknown) =>
+        typeof item === 'bigint' ? String(item) : item,
+      ) ?? '[value]'
+    )
+  } catch {
+    return '[unserializable value]'
+  }
 }
 
 function parameter_desc(param: Argument | Flag, required: boolean): string {
   const parts = [param.desc ?? '']
   if (param.choices) {
-    parts.push(`[choices: ${param.choices.map(String).join(', ')}]`)
+    parts.push(`[choices: ${param.choices.map(default_text).join(', ')}]`)
   }
   if (Object.hasOwn(param, 'fallback')) {
-    parts.push(`[default: ${String(param.fallback)}]`)
+    parts.push(`[default: ${default_text(param.fallback)}]`)
   } else if (param.required ?? required) {
     parts.push('[required]')
   }
+  if (is_array_resolver(param.resolver) && !required) {
+    parts.push('[repeatable]')
+  }
+  if (param.deprecated) parts.push(`[deprecated: ${param.deprecated}]`)
   return parts.filter(Boolean).join(' ')
 }
 
-function section(
-  fmt: _Formatter,
-  title: string,
-  rows: readonly (readonly [string, string])[],
-): void {
-  if (rows.length === 0) return
-  fmt.emptyLine()
-  fmt.line(`${title}:`)
-  fmt.indent()
-  const width = Math.max(...rows.map(([label]) => label.length))
-  for (const [label, desc] of rows) {
-    fmt.line(desc ? `${label.padEnd(width + 2)}${desc}` : label)
+// MARK: - layout
+
+function split_word(
+  word: string,
+  width: number,
+  continuation: number,
+): string[] {
+  const parts: string[] = []
+  let part = ''
+  for (const char of word) {
+    if (part && Bun.stringWidth(part + char) > width) {
+      parts.push(part)
+      part = ''
+      width = continuation
+    }
+    part += char
   }
-  fmt.shift()
+  if (part) parts.push(part)
+  return parts
 }
 
-function usage_lines(fmt: _Formatter, scope: _ContextScope): void {
+function wrap_line(
+  writer: _HelpWriter,
+  text: string,
+  prefix: string,
+  continuation: string,
+): void {
+  let line = prefix
+  let indent = prefix
+  for (const word of text.trim().split(/\s+/)) {
+    if (!word) continue
+    const gap = line === indent ? '' : ' '
+    if (
+      line !== indent &&
+      Bun.stringWidth(line + gap + word) > writer.width
+    ) {
+      writer.lines.push(line)
+      indent = continuation
+      line = indent
+    }
+    const pieces = split_word(
+      word,
+      Math.max(1, writer.width - Bun.stringWidth(indent)),
+      Math.max(1, writer.width - Bun.stringWidth(continuation)),
+    )
+    for (const [index, piece] of pieces.entries()) {
+      if (index > 0) {
+        writer.lines.push(line)
+        indent = continuation
+        line = indent
+      }
+      line += (line === indent ? '' : ' ') + piece
+    }
+  }
+  writer.lines.push(line.trimEnd())
+}
+
+function paragraph(
+  writer: _HelpWriter,
+  text: string,
+  prefix = '',
+  continuation = prefix,
+): void {
+  for (const line of text.split('\n')) {
+    wrap_line(writer, line, prefix, continuation)
+  }
+}
+
+function section(
+  writer: _HelpWriter,
+  title: string,
+  rows: readonly _Row[],
+): void {
+  if (rows.length === 0) return
+  writer.lines.push('', `${title}:`)
+  const labelWidth = Math.max(
+    ...rows.map(([label]) => Bun.stringWidth(label)),
+  )
+  const stacked = labelWidth + 4 > Math.floor(writer.width / 2)
+  for (const [label, desc] of rows) {
+    if (!desc || stacked) {
+      paragraph(writer, label, '  ', '    ')
+      if (desc) paragraph(writer, desc, '    ')
+    } else {
+      const prefix = `  ${label}${' '.repeat(labelWidth - Bun.stringWidth(label) + 2)}`
+      paragraph(writer, desc, prefix, ' '.repeat(labelWidth + 4))
+    }
+  }
+}
+
+function usage_lines(writer: _HelpWriter, scope: _ContextScope): void {
   const base = [scope.name, ...scope.path].join(' ')
-  const options = Object.keys(scope.flags).length > 0 ? ' [options]' : ''
-  const argumentsText = Object.entries(scope.args)
+  const options = Object.values(scope.flags).some((flag) => !flag.hidden)
+    ? ' [options]'
+    : ''
+  const args = Object.entries(scope.args)
     .map(([key, param]) => argument_label(key, param))
     .join(' ')
-  const hasChildren = Object.keys(scope.sub).length > 0
-  fmt.line('Usage:')
-  fmt.indent()
+  const hasChildren = Object.values(scope.sub).some(
+    (child) => !child.hidden,
+  )
+  writer.lines.push('Usage:')
   if (scope.cmd.handler || !hasChildren) {
-    fmt.line(`${base}${options}${argumentsText ? ` ${argumentsText}` : ''}`)
+    paragraph(
+      writer,
+      `${base}${options}${args ? ` ${args}` : ''}`,
+      '  ',
+      '    ',
+    )
   }
-  if (hasChildren) fmt.line(`${base} <command>${options}`)
-  fmt.shift()
+  if (hasChildren) {
+    paragraph(writer, `${base} <command>${options}`, '  ', '    ')
+  }
 }
 
 /**
- * Help only consumes scope metadata; it does not parse or dispatch input.
+ * Width comes from the output terminal, not application configuration.
+ * Non-terminal output has a stable 80-column layout.
  */
-export function help_text(scope: _ContextScope): string {
-  const fmt = create_formatter()
+export function help_text(scope: _ContextScope, columns = 80): string {
+  const width =
+    Number.isFinite(columns) && columns >= 12 ? Math.floor(columns) : 80
+  const writer: _HelpWriter = { width, lines: [] }
   if (scope.cmd.desc) {
-    fmt.line(scope.cmd.desc)
-    fmt.emptyLine()
+    paragraph(writer, scope.cmd.desc)
+    writer.lines.push('')
   }
-  usage_lines(fmt, scope)
+  if (scope.cmd.deprecated) {
+    paragraph(writer, `Deprecated: ${scope.cmd.deprecated}`)
+  }
+  usage_lines(writer, scope)
   section(
-    fmt,
+    writer,
     'Commands',
-    Object.entries(scope.sub).map(([key, child]) => {
-      const aliases = to_array(child.alias ?? [])
-      return [
-        aliases.length > 0 ? `${key} (${aliases.join(', ')})` : key,
-        child.desc ?? '',
-      ]
-    }),
+    Object.entries(scope.sub)
+      .filter(([, child]) => !child.hidden)
+      .map(([key, child]) => {
+        const aliases = to_array(child.alias ?? [])
+        const label =
+          aliases.length > 0 ? `${key} (${aliases.join(', ')})` : key
+        const desc = [
+          child.desc,
+          child.deprecated
+            ? `[deprecated: ${child.deprecated}]`
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join(' ')
+        return [label, desc]
+      }),
   )
   section(
-    fmt,
+    writer,
     'Arguments',
     Object.entries(scope.args).map(([key, param]) => [
       argument_label(key, param),
@@ -104,13 +238,19 @@ export function help_text(scope: _ContextScope): string {
     ]),
   )
   section(
-    fmt,
+    writer,
     'Options',
-    Object.entries(scope.flags).map(([key, flag]) => [
-      flag_names(key, flag).join(', ') + value_label(flag),
-      parameter_desc(flag, false),
-    ]),
+    Object.entries(scope.flags)
+      .filter(([, flag]) => !flag.hidden)
+      .map(([key, flag]) => [
+        flag_names(key, flag).join(', ') + value_label(flag),
+        parameter_desc(flag, false),
+      ]),
   )
-  fmt.emptyLine()
-  return fmt.raw()
+  section(
+    writer,
+    'Examples',
+    (scope.cmd.examples ?? []).map((example) => [example, '']),
+  )
+  return `${writer.lines.join('\n')}\n`
 }
