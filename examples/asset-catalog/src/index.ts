@@ -101,6 +101,10 @@ const create = cmd(
   {
     alias: 'new',
     desc: 'Describe a named collection of existing local files',
+    examples: [
+      'assets catalog create docs README.md --owner platform',
+      'assets catalog create brand logo.svg --owner design --tag public --tag reviewed',
+    ],
     use: [common, content, catalog_options],
     args: {
       collection: {
@@ -131,7 +135,7 @@ const create = cmd(
         alias: 't',
         resolver: [String],
         fallback: [],
-        desc: 'Collection tags; repeat or separate with commas',
+        desc: 'Collection tags; repeat --tag for each value',
       },
       priority: {
         resolver: Number,

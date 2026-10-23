@@ -19,7 +19,7 @@ bun examples/asset-catalog/src/index.ts inspect README.md documentation
 bun examples/asset-catalog/src/index.ts catalog create Docs README.md LICENSE --owner platform
 
 # Aliases, a boolean cluster, inherited options, arrays, and a negative value.
-bun examples/asset-catalog/src/index.ts -vc cat --visibility public new docs README.md LICENSE --owner platform --tag reference,public --tag reviewed --priority -2 --format json
+bun examples/asset-catalog/src/index.ts cat --visibility public new -vc docs README.md LICENSE --owner platform --tag reference --tag public --tag reviewed --priority -2 --format json
 
 # Disable checksums using boolean negation.
 bun examples/asset-catalog/src/index.ts inspect README.md --no-checksum
@@ -62,8 +62,14 @@ The example demonstrates inline parameter definitions, inferred handler
 types, reusable snippets, global and inherited flags, command aliases,
 handlerless groups, generated help, version handling, choices, fallbacks,
 required/optional/rest arguments, custom resolvers, asynchronous validation
-and handlers, repeatable arrays, negative numbers, boolean negation,
+and handlers, repeatable arrays, example metadata, negative numbers, boolean negation,
 short-option clusters, diagnostics, and typo suggestions.
+
+Each value-taking flag consumes exactly one value. Repeat `--tag` for
+multiple tags; commas and quoted whitespace are literal values. App flags
+are global, catalog flags apply to its descendants, and root-main options
+are local to the root action. Help and version conventions are built in,
+not configurable.
 
 The package depends on `vertin` through `workspace:*`. Its local TypeScript
 configuration points that import at the library source so you can explore
