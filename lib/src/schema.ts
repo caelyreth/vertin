@@ -49,6 +49,7 @@ export interface _Node {
   readonly path: readonly string[]
   readonly params: _Params
   readonly flags: _Flags
+  readonly inherited: _Flags
   readonly tokens: ReadonlyMap<string, string>
   readonly children: Map<string, _Node>
   readonly sub: Map<string, _Node>
@@ -265,22 +266,24 @@ function mount_internal(
     if (definition.option) {
       node.actions.push({ key: definition.name, action })
     }
-    if (!definition.mount || node.sub.size === 0) continue
+    if (!definition.mount) continue
     if (node.children.has(definition.name)) {
       collector.submit(
         schema_error(
           'command',
           definition.name,
-          `\`${definition.name}\` is reserved; disable its built-in handling to reclaim it`,
+          `\`${definition.name}\` is reserved for a built-in command`,
         ),
       )
       continue
     }
+    if (node.sub.size === 0 && node.path.length > 0) continue
     const child: _Node = {
       spec: definition.command,
       path: [...node.path, definition.name],
       params: action.params,
       flags: node.flags,
+      inherited: node.flags,
       tokens: node.tokens,
       children: new Map(),
       sub: new Map(),
@@ -298,6 +301,7 @@ function prepare_node(
   inherited: _Flags,
   definitions: readonly [_InternalCommand, ..._InternalCommand[]],
   collector: _Collector,
+  descendants?: _Flags,
 ): _Node {
   const local = merge_params(spec)
   validate_args(local.args, collector)
@@ -320,6 +324,7 @@ function prepare_node(
     path,
     params,
     flags,
+    inherited: { ...inherited, ...options },
     tokens: flag_tokens(flags, collector),
     children: new Map(),
     sub: new Map(),
@@ -337,7 +342,7 @@ function prepare_node(
       prepare_node(
         child,
         [...path, key],
-        params.flags,
+        descendants ?? params.flags,
         definitions,
         collector,
       ),
@@ -367,7 +372,9 @@ export function prepare(
   const root = {
     ...spec.main,
     desc: spec.desc ?? spec.main?.desc,
+    examples: spec.examples ?? spec.main?.examples,
     sub: spec.sub ?? spec.main?.sub,
   }
-  return prepare_node(root, [], spec.flags ?? {}, definitions, collector)
+  const global = spec.flags ?? {}
+  return prepare_node(root, [], global, definitions, collector, global)
 }

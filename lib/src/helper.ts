@@ -88,16 +88,12 @@ export function app<
   const C extends _Commands = {},
   const F extends _FlagsInput = {},
 >(
-  spec: Omit<App<C, F>, 'config' | 'flags'> & {
+  spec: Omit<App<C, F>, 'flags'> & {
     readonly sub?: C
     readonly flags?: F & _FlagsInput & NoInfer<_ParamGuard<F>>
   },
-  config?: App<C, F>['config'],
 ): RunnableApp<C, F> {
-  const created = {
-    ...spec,
-    config,
-  } as App<C, F>
+  const created: App<C, F> = spec
   return {
     ...created,
     run: () => run_app(created),

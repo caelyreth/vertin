@@ -112,7 +112,8 @@ describe('declarative type inference', () => {
       'web',
       '12',
       '--retries=3',
-      '--level=1,2',
+      '--level=1',
+      '--level=2',
       '--length=abc',
     ])
     expect(result.exitCode).toBe(0)

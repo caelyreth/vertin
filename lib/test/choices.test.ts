@@ -28,7 +28,7 @@ describe('parameter choices', () => {
     const ctx = await create_context(
       {},
       build,
-      ['bun', 'tool', 'web', '--level=1,2'],
+      ['bun', 'tool', 'web', '--level=1', '--level=2'],
       2,
       memory.collector,
     )
@@ -59,7 +59,7 @@ describe('parameter choices', () => {
     const ctx = await create_context(
       {},
       build,
-      ['bun', 'tool', 'other', '--level=1,3'],
+      ['bun', 'tool', 'other', '--level=1', '--level=3'],
       2,
       memory.collector,
     )

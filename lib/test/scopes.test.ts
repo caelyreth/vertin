@@ -61,7 +61,7 @@ describe('flag scopes', () => {
     expect(parent).toBe(false)
   })
 
-  it('keeps array values within the command boundary', async () => {
+  it('consumes array values explicitly across the command boundary', async () => {
     let received: unknown
     const leaf = cmd(
       { args: args({ optional: { required: false } }) },
@@ -74,7 +74,7 @@ describe('flag scopes', () => {
         flags: flags({ include: { resolver: [String] } }),
         sub: { leaf },
       },
-      ['--include', 'a', 'b', 'leaf', 'target'],
+      ['--include', 'a', '--include', 'b', 'leaf', 'target'],
     )
     expect(result.exitCode).toBe(0)
     expect(received).toMatchObject({

@@ -90,6 +90,12 @@ function resolve_parameter(
   collector: _Collector,
   kind: 'argument' | 'flag',
 ): void {
+  if (spec.deprecated) {
+    collector.submit({
+      level: 'warn',
+      desc: `${kind === 'flag' ? `Flag \`--${key}\`` : `Argument \`${key}\``} is deprecated: ${spec.deprecated}`,
+    })
+  }
   try {
     values[key] = resolve_value(raw, spec.resolver)
   } catch (reason: unknown) {

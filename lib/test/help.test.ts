@@ -166,20 +166,14 @@ describe('generated help', () => {
     expect(reserved.stderr).toContain('reserved')
   })
 
-  it('allows applications to reclaim help names explicitly', async () => {
-    let handled = false
-    const help = cmd(
-      { flags: flags({ help: { alias: 'h', resolver: Boolean } }) },
-      () => {
-        handled = true
-      },
-    )
-    const result = await invoke_app(
-      { config: { help: false }, sub: { help } },
-      ['help', '-h'],
-    )
+  it('always mounts root help, including for an app with only a main action', async () => {
+    const main = cmd({ args: { required: {} } }, () => {
+      throw new Error('must not run')
+    })
+    const result = await invoke_app({ main }, ['help'])
     expect(result.exitCode).toBe(0)
-    expect(result.stdout).toBe('')
-    expect(handled).toBe(true)
+    expect(result.stderr).toBe('')
+    expect(result.stdout).toContain('Usage:')
+    expect(result.stdout).toContain('<required>')
   })
 })

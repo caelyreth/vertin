@@ -31,7 +31,9 @@ function resolve_node(
           source,
           1 + node.path.length + index,
           token,
-          current.children.keys(),
+          [...current.children]
+            .filter(([, child]) => !child.spec.hidden)
+            .map(([name]) => name),
         ),
       )
     }

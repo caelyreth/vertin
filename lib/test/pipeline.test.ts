@@ -63,7 +63,7 @@ describe('prepared execution pipeline', () => {
     expect(received).toBe('help')
   })
 
-  it('shares root flags with descendants without sharing root arguments', async () => {
+  it('shares app flags with descendants without sharing root arguments', async () => {
     let received: unknown
     const common = snippet({
       flags: flags({
@@ -81,15 +81,19 @@ describe('prepared execution pipeline', () => {
         received = ctx
       },
     )
-    const result = await invoke_app({ main, sub: { leaf } }, [
-      '--include',
-      'a',
-      'b',
-      '--delta',
-      '-2',
-      'leaf',
-      'target',
-    ])
+    const result = await invoke_app(
+      { flags: common.flags, main, sub: { leaf } },
+      [
+        '--include',
+        'a',
+        '--include',
+        'b',
+        '--delta',
+        '-2',
+        'leaf',
+        'target',
+      ],
+    )
     expect(result.exitCode).toBe(0)
     expect(received).toMatchObject({
       args: { target: 'target' },

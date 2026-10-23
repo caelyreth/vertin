@@ -221,6 +221,12 @@ interface _Param<T extends Resolver = Resolver> {
   readonly desc?: string
 
   /**
+   * Deprecation notice shown in help and when an explicit value is
+   * supplied.
+   */
+  readonly deprecated?: string
+
+  /**
    * Allowed resolved values. Array parameters check each item.
    */
   readonly choices?: readonly _ChoiceOf<T>[]
@@ -262,6 +268,11 @@ export interface Flag<T extends Resolver = Resolver> extends _Param<T> {
    * flag.
    */
   readonly alias?: _Many<string>
+
+  /**
+   * Omit from help and suggestions, without changing parsing or validation.
+   */
+  readonly hidden?: boolean
 }
 
 /**
@@ -469,13 +480,31 @@ export interface _ContextScope {
 }
 
 /**
- * Any command specification that could appear in a sub-command record.
- *
- * The handler context is deliberately `unknown` because the exact parsed
- * argument and flag shapes differ per command; concrete handlers remain
- * assignable through bivariant parameter checking.
+ * Semantic command metadata shared by concrete and erased specifications.
  */
-type _AnyCommand = {
+interface _CommandMeta {
+  /**
+   * Example invocations included in generated help.
+   */
+  readonly examples?: readonly string[]
+
+  /**
+   * Omit from command listings and suggestions, not from command lookup.
+   */
+  readonly hidden?: boolean
+
+  /**
+   * Deprecation notice shown in help and when the command is invoked.
+   */
+  readonly deprecated?: string
+}
+
+/**
+ * Any command specification that could appear in a sub-command record. The
+ * context is erased here; concrete handlers retain their inferred types and
+ * remain assignable through bivariant parameter checking.
+ */
+type _AnyCommand = _CommandMeta & {
   /**
    * Alternative single-token names for this command.
    */
@@ -531,7 +560,7 @@ export interface Command<
   F extends _Flags = _Flags,
   C extends _Commands = _Commands,
   P extends Snippet[] = Snippet[],
-> {
+> extends _CommandMeta {
   /**
    * Alternative single-token names for this command.
    */
@@ -572,77 +601,17 @@ export interface Command<
 // MARK: - app
 
 /**
- * Low-level parser behavior toggles for uncommon CLI compatibility choices.
- */
-export interface AppTweaks {
-  /**
-   * Parse `--no-name` as `--name=false` for Boolean flags.
-   *
-   * @default
-   * `true`
-   */
-  readonly booleanNegation?: boolean
-
-  /**
-   * Parse `-abc` as `-a -b -c` when every member is a Boolean flag.
-   *
-   * @default
-   * `true`
-   */
-  readonly shortBooleanClusters?: boolean
-
-  /**
-   * Read multiple values from one array flag occurrence.
-   *
-   * Supports whitespace and comma-separated forms such as `--name a b`,
-   * `--name a,b`, and `--name a, b`.
-   *
-   * @default
-   * `true`
-   */
-  readonly variadicFlagValues?: boolean
-
-  /**
-   * Treat negative numeric tokens as values for Number flags.
-   *
-   * @default
-   * `true`
-   */
-  readonly negativeNumberValues?: boolean
-}
-
-/**
- * Vertin framework configuration.
- */
-export interface AppConfig {
-  /**
-   * Built-in `-h`, `--help` and `help` command handling. Disable to reclaim
-   * these names for application use.
-   *
-   * @default `true`
-   */
-  readonly help?: boolean
-
-  /**
-   * Built-in `-V` and `--version` handling when `ver` is provided.
-   *
-   * @default `true`
-   */
-  readonly version?: boolean
-
-  /**
-   * Low-level parser behavior toggles.
-   */
-  readonly tweaks?: AppTweaks
-}
-
-/**
  * Application specification.
  */
 export interface App<
   C extends _Commands = _Commands,
   F extends _Flags = _Flags,
 > {
+  /**
+   * Example invocations included in root help.
+   */
+  readonly examples?: readonly string[]
+
   /**
    * Brief description of the app.
    */
@@ -661,8 +630,8 @@ export interface App<
   readonly flags?: F
 
   /**
-   * Main command of the app. Its flags join the root scope and are
-   * inherited by subcommands; its arguments remain local.
+   * Default root action. Its flags and arguments are local to this action.
+   * Use app.flags for options shared with subcommands.
    */
   readonly main?: _Commands[string]
 
@@ -670,11 +639,6 @@ export interface App<
    * Sub-commands of the app.
    */
   readonly sub?: C
-
-  /**
-   * Vertin framework configuration.
-   */
-  readonly config?: AppConfig
 }
 
 /**

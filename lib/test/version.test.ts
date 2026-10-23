@@ -49,7 +49,7 @@ describe('automatic version', () => {
     expect(help.stdout).toContain('--version, -V')
   })
 
-  it('does not reserve version flags without metadata or when disabled', async () => {
+  it('provides version handling whenever version metadata exists', async () => {
     let received: unknown
     const main = cmd(
       { flags: flags({ version: { alias: 'V' } }) },
@@ -61,14 +61,9 @@ describe('automatic version', () => {
       (await invoke_app({ main }, ['--version=custom'])).exitCode,
     ).toBe(0)
     expect(received).toBe('custom')
-    expect(
-      (
-        await invoke_app({ main, ver: '1', config: { version: false } }, [
-          '-V',
-          'custom',
-        ])
-      ).exitCode,
-    ).toBe(0)
+    const reserved = await invoke_app({ main, ver: '1' }, ['-V', 'custom'])
+    expect(reserved.exitCode).toBe(1)
+    expect(reserved.stderr).toContain('Invalid flag schema')
     const missing = await invoke_app({}, ['--version'])
     expect(missing.exitCode).toBe(1)
     expect(missing.stderr).toContain('Unknown flag occurred')

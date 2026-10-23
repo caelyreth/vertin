@@ -281,25 +281,6 @@ describe('runtime context construction', () => {
       'Unknown flag occurred',
       'Unknown flag occurred',
     ])
-
-    const partialConfig = quiet_collector()
-    const partialCtx = await create_context(
-      {
-        config: {
-          tweaks: {
-            negativeNumberValues: false,
-          },
-        },
-        sub: { serve },
-      },
-      serve,
-      ['bun', 'web', 'serve', '--no-cache'],
-      3,
-      partialConfig,
-    )
-
-    expect(partialCtx.flags).toEqual({ cache: false, output: 'dist' })
-    expect(partialConfig.has_errors()).toBe(false)
   })
 
   it('supports short boolean clusters and rejects ambiguous clusters', async () => {
@@ -351,273 +332,92 @@ describe('runtime context construction', () => {
     expect(memory.descriptions()).toEqual(['Unknown flag occurred'])
   })
 
-  it('supports variadic array flag values with comma and whitespace separators', async () => {
+  it('collects one value per array flag occurrence and preserves literal commas', async () => {
     const calculate = cmd(
       {
-        args: args({
-          target: {},
-        }),
-        flags: flags({
-          number: { resolver: [Number], fallback: [] as number[] },
-          label: {
-            alias: 'l',
-            resolver: [String],
-            fallback: [] as string[],
-          },
-        }),
+        args: { target: {} },
+        flags: {
+          number: { resolver: [Number], fallback: [] },
+          label: { alias: 'l', resolver: [String], fallback: [] },
+        },
       },
       () => {},
     )
-    const collector = quiet_collector()
-
+    const memory = memory_collector()
     const ctx = await create_context(
-      { sub: { calculate } },
+      {},
       calculate,
       [
         'bun',
         'math',
-        'calculate',
         '--number',
-        '-1,-2',
-        '--number',
-        '1,2,3',
-        '--number',
-        '4,',
-        '5,',
-        '6',
-        '--label=fast,',
-        'green,',
-        'safe',
-        '--number',
-        '7',
-        '8',
-        '9',
+        '-1',
+        '--number=2',
+        '-l',
+        'a,b',
+        '--label=',
+        '--label',
+        '  spaced  ',
         'dist',
       ],
-      3,
-      collector,
+      2,
+      memory.collector,
     )
-
     expect(ctx.args).toEqual({ target: 'dist' })
     expect(ctx.flags).toEqual({
-      number: [-1, -2, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-      label: ['fast', 'green', 'safe'],
+      number: [-1, 2],
+      label: ['a,b', '', '  spaced  '],
     })
-    expect(ctx.unkArgs).toEqual([])
-    expect(ctx.unkFlags).toEqual([])
-    expect(collector.has_errors()).toBe(false)
+    expect(memory.collector.has_errors()).toBe(false)
+  })
 
+  it('never guesses which values belong to required, optional or rest arguments', async () => {
+    const main = cmd(
+      {
+        args: { files: { resolver: [String] } },
+        flags: { number: { resolver: [Number], fallback: [] } },
+      },
+      () => {},
+    )
     const memory = memory_collector()
-    const missingCtx = await create_context(
-      { sub: { calculate } },
-      calculate,
-      ['bun', 'math', 'calculate', '--number', '--label', 'done', 'dist'],
-      3,
+    const ctx = await create_context(
+      {},
+      main,
+      [
+        'bun',
+        'tool',
+        '--number',
+        '1',
+        '2',
+        'src/index.ts',
+        '--number',
+        '3',
+      ],
+      2,
       memory.collector,
     )
+    expect(ctx.args).toEqual({ files: ['2', 'src/index.ts'] })
+    expect(ctx.flags).toEqual({ number: [1, 3] })
+    expect(memory.collector.has_errors()).toBe(false)
+  })
 
-    expect(missingCtx.args).toEqual({ target: 'dist' })
-    expect(missingCtx.flags).toEqual({ number: [], label: ['done'] })
+  it('reports a missing array flag value without consuming the next option', async () => {
+    const main = cmd(
+      {
+        flags: { number: { resolver: [Number], fallback: [] }, label: {} },
+      },
+      () => {},
+    )
+    const memory = memory_collector()
+    const ctx = await create_context(
+      {},
+      main,
+      ['bun', 'tool', '--number', '--label', 'done'],
+      2,
+      memory.collector,
+    )
+    expect(ctx.flags).toEqual({ number: [], label: 'done' })
     expect(memory.descriptions()).toEqual(['Missing flag value'])
-  })
-
-  it('can disable variadic array flag values', async () => {
-    const calculate = cmd(
-      {
-        args: args({
-          target: {},
-        }),
-        flags: flags({
-          number: { resolver: [Number], fallback: [] as number[] },
-        }),
-      },
-      () => {},
-    )
-    const collector = quiet_collector()
-
-    const ctx = await create_context(
-      {
-        config: {
-          tweaks: {
-            variadicFlagValues: false,
-          },
-        },
-        sub: { calculate },
-      },
-      calculate,
-      ['bun', 'math', 'calculate', '--number', '1', '2'],
-      3,
-      collector,
-    )
-
-    expect(ctx.args).toEqual({ target: '2' })
-    expect(ctx.flags).toEqual({ number: [1] })
-    expect(collector.has_errors()).toBe(false)
-  })
-
-  it('reserves required positional values around variadic array flags', async () => {
-    const scalarArgs = cmd(
-      {
-        args: args({
-          project: {},
-          target: {},
-        }),
-        flags: flags({
-          number: { resolver: [Number], fallback: [] as number[] },
-        }),
-      },
-      () => {},
-    )
-    const scalarCollector = quiet_collector()
-
-    const scalarCtx = await create_context(
-      { sub: { scalarArgs } },
-      scalarArgs,
-      ['bun', 'math', 'scalarArgs', 'core', '--number', '1', '2', 'dist'],
-      3,
-      scalarCollector,
-    )
-
-    expect(scalarCtx.args).toEqual({ project: 'core', target: 'dist' })
-    expect(scalarCtx.flags).toEqual({ number: [1, 2] })
-    expect(scalarCollector.has_errors()).toBe(false)
-
-    const restArgs = cmd(
-      {
-        args: args({
-          files: { resolver: [String] },
-        }),
-        flags: flags({
-          number: { resolver: [Number], fallback: [] as number[] },
-        }),
-      },
-      () => {},
-    )
-    const futureRestCollector = quiet_collector()
-
-    const futureRestCtx = await create_context(
-      { sub: { restArgs } },
-      restArgs,
-      ['bun', 'math', 'restArgs', '--number', '1', '2', 'src/index.ts'],
-      3,
-      futureRestCollector,
-    )
-
-    expect(futureRestCtx.args).toEqual({ files: ['src/index.ts'] })
-    expect(futureRestCtx.flags).toEqual({ number: [1, 2] })
-    expect(futureRestCollector.has_errors()).toBe(false)
-
-    const usedRestCollector = quiet_collector()
-    const usedRestCtx = await create_context(
-      { sub: { restArgs } },
-      restArgs,
-      ['bun', 'math', 'restArgs', 'src/index.ts', '--number', '1', '2'],
-      3,
-      usedRestCollector,
-    )
-
-    expect(usedRestCtx.args).toEqual({ files: ['src/index.ts'] })
-    expect(usedRestCtx.flags).toEqual({ number: [1, 2] })
-    expect(usedRestCollector.has_errors()).toBe(false)
-
-    const optionalArg = cmd(
-      {
-        args: args({
-          target: { required: false },
-        }),
-        flags: flags({
-          number: { resolver: [Number], fallback: [] as number[] },
-        }),
-      },
-      () => {},
-    )
-    const optionalCollector = quiet_collector()
-
-    const optionalCtx = await create_context(
-      { sub: { optionalArg } },
-      optionalArg,
-      ['bun', 'math', 'optionalArg', '--number', '1', '2'],
-      3,
-      optionalCollector,
-    )
-
-    expect(optionalCtx.args).toEqual({})
-    expect(optionalCtx.flags).toEqual({ number: [1, 2] })
-    expect(optionalCollector.has_errors()).toBe(false)
-  })
-
-  it('can disable parser compatibility tweaks', async () => {
-    const serve = cmd(
-      {
-        flags: flags({
-          cache: { resolver: Boolean, fallback: true },
-          all: { alias: 'a', resolver: Boolean, fallback: false },
-          long: { alias: 'l', resolver: Boolean, fallback: false },
-          threshold: { resolver: Number },
-        }),
-      },
-      () => {},
-    )
-    const memory = memory_collector()
-
-    const ctx = await create_context(
-      {
-        config: {
-          tweaks: {
-            booleanNegation: false,
-            shortBooleanClusters: false,
-            variadicFlagValues: false,
-            negativeNumberValues: false,
-          },
-        },
-        sub: { serve },
-      },
-      serve,
-      ['bun', 'web', 'serve', '--no-cache', '-al', '--threshold', '-10'],
-      3,
-      memory.collector,
-    )
-
-    expect(ctx.flags).toEqual({ cache: true, all: false, long: false })
-    expect(ctx.unkFlags).toEqual(['--no-cache', '-al', '-10'])
-    expect(memory.descriptions()).toEqual([
-      'Unknown flag occurred',
-      'Unknown flag occurred',
-      'Missing flag value',
-      'Unknown flag occurred',
-    ])
-
-    const number = cmd(
-      {
-        flags: flags({
-          value: { resolver: [Number], fallback: [] as number[] },
-        }),
-      },
-      () => {},
-    )
-    const negativeMemory = memory_collector()
-
-    const negativeCtx = await create_context(
-      {
-        config: {
-          tweaks: {
-            negativeNumberValues: false,
-          },
-        },
-        sub: { number },
-      },
-      number,
-      ['bun', 'web', 'number', '--value', '-1'],
-      3,
-      negativeMemory.collector,
-    )
-
-    expect(negativeCtx.flags).toEqual({ value: [] })
-    expect(negativeCtx.unkFlags).toEqual(['-1'])
-    expect(negativeMemory.descriptions()).toEqual([
-      'Missing flag value',
-      'Unknown flag occurred',
-    ])
   })
 
   it('supports positional rest values and omitted optional flags', async () => {

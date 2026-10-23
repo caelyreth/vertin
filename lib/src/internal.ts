@@ -46,18 +46,15 @@ const version_command: _ExecutableCommand = {
 export function internal_commands(
   spec: App,
 ): readonly [_InternalCommand, ..._InternalCommand[]] {
-  const help = spec.config?.help !== false
   const commands: [_InternalCommand, ..._InternalCommand[]] = [
     {
       name: 'help',
       command: help_command,
-      mount: help,
-      option: help
-        ? { alias: 'h', resolver: Boolean, desc: 'Show help' }
-        : undefined,
+      mount: true,
+      option: { alias: 'h', resolver: Boolean, desc: 'Show help' },
     },
   ]
-  if (spec.ver !== undefined && spec.config?.version !== false) {
+  if (spec.ver !== undefined) {
     commands.push({
       name: 'version',
       command: version_command,

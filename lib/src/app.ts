@@ -31,7 +31,7 @@ export async function run(spec: App): Promise<void> {
   const root = prepare(spec, internal_commands(spec), collector)
   if (collect_errors(collector)) return
 
-  const invocation = parse(root, argv, spec.config)
+  const invocation = parse(root, argv)
   collector.submit(invocation.messages)
 
   const scope = create_scope(

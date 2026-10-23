@@ -78,7 +78,7 @@ export async function context_for(
 ) {
   const spec: App = { ...app, main: cmd, sub: undefined }
   const node = prepare(spec, internal_commands(spec), collector)
-  const invocation = parse(node, argv, spec.config, offset)
+  const invocation = parse(node, argv, offset)
   collector.submit(invocation.messages)
   return create_context(
     invocation,

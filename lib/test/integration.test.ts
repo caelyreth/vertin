@@ -141,7 +141,7 @@ describe('public app runner', () => {
     expect(stderr.text()).toContain('Check failed')
   })
 
-  it('honors parser tweaks from public app config', async () => {
+  it('uses boolean negation without application configuration', async () => {
     let handled = false
     const serve = cmd(
       {
@@ -156,20 +156,11 @@ describe('public app runner', () => {
 
     set_argv(['bun', 'web', 'serve', '--no-cache'])
 
-    await app(
-      {
-        sub: { serve },
-      },
-      {
-        tweaks: {
-          booleanNegation: false,
-        },
-      },
-    ).run()
+    await app({ sub: { serve } }).run()
 
-    expect(handled).toBe(false)
-    expect(process.exitCode).toBe(1)
-    expect(stderr.text()).toContain('Unknown flag occurred')
+    expect(handled).toBe(true)
+    expect(process.exitCode).toBe(0)
+    expect(stderr.text()).toBe('')
   })
 
   it('reports command matching failures through internal diagnostics', async () => {
