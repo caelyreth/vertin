@@ -11,6 +11,7 @@ import {
   is_boolean,
   resolver_unit,
 } from './schema'
+import { strip } from './tint'
 import type { _ContextScope, Argument, Flag } from './types'
 import { to_array } from './utils'
 
@@ -80,6 +81,12 @@ function parameter_desc(param: Argument | Flag, required: boolean): string {
 
 // MARK: - layout
 
+function string_width(text: string): number {
+  return typeof Bun !== 'undefined' && typeof Bun.stringWidth === 'function'
+    ? Bun.stringWidth(text)
+    : strip(text).length
+}
+
 function split_word(
   word: string,
   width: number,
@@ -88,7 +95,7 @@ function split_word(
   const parts: string[] = []
   let part = ''
   for (const char of word) {
-    if (part && Bun.stringWidth(part + char) > width) {
+    if (part && string_width(part + char) > width) {
       parts.push(part)
       part = ''
       width = continuation
@@ -110,18 +117,15 @@ function wrap_line(
   for (const word of text.trim().split(/\s+/)) {
     if (!word) continue
     const gap = line === indent ? '' : ' '
-    if (
-      line !== indent &&
-      Bun.stringWidth(line + gap + word) > writer.width
-    ) {
+    if (line !== indent && string_width(line + gap + word) > writer.width) {
       writer.lines.push(line)
       indent = continuation
       line = indent
     }
     const pieces = split_word(
       word,
-      Math.max(1, writer.width - Bun.stringWidth(indent)),
-      Math.max(1, writer.width - Bun.stringWidth(continuation)),
+      Math.max(1, writer.width - string_width(indent)),
+      Math.max(1, writer.width - string_width(continuation)),
     )
     for (const [index, piece] of pieces.entries()) {
       if (index > 0) {
@@ -153,16 +157,14 @@ function section(
 ): void {
   if (rows.length === 0) return
   writer.lines.push('', `${title}:`)
-  const labelWidth = Math.max(
-    ...rows.map(([label]) => Bun.stringWidth(label)),
-  )
+  const labelWidth = Math.max(...rows.map(([label]) => string_width(label)))
   const stacked = labelWidth + 4 > Math.floor(writer.width / 2)
   for (const [label, desc] of rows) {
     if (!desc || stacked) {
       paragraph(writer, label, '  ', '    ')
       if (desc) paragraph(writer, desc, '    ')
     } else {
-      const prefix = `  ${label}${' '.repeat(labelWidth - Bun.stringWidth(label) + 2)}`
+      const prefix = `  ${label}${' '.repeat(labelWidth - string_width(label) + 2)}`
       paragraph(writer, desc, prefix, ' '.repeat(labelWidth + 4))
     }
   }

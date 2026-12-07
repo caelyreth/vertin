@@ -47,19 +47,21 @@ function error(
   }
 }
 
+function resolve_number(raw: string): number {
+  const value = Number(raw)
+  if (raw.trim() === '' || !Number.isFinite(value)) {
+    throw new Error(`\`${raw}\` is not a valid number`)
+  }
+  return value
+}
+
 function resolve_unit(
   raw: string,
   resolver: Resolver | undefined,
 ): unknown {
   const unit = resolver_unit(resolver)
   if (unit === undefined || unit === String) return raw
-  if (unit === Number) {
-    const value = Number(raw)
-    if (Number.isNaN(value)) {
-      throw new Error(`\`${raw}\` is not a valid number`)
-    }
-    return value
-  }
+  if (unit === Number) return resolve_number(raw)
   if (unit === Boolean) {
     if (raw === 'true' || raw === '1') return true
     if (raw === 'false' || raw === '0') return false

@@ -96,6 +96,6 @@ export function app<
   const created: App<C, F> = spec
   return {
     ...created,
-    run: () => run_app(created),
+    run: (argv) => run_app(created, argv),
   }
 }

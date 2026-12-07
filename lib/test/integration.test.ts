@@ -203,4 +203,34 @@ describe('public app runner', () => {
     expect(stderr.text()).toContain('Handler failed')
     expect(stderr.text()).toContain('permission denied')
   })
+
+  it('uses explicit app name and explicit argv when provided to run()', async () => {
+    let port: number | undefined
+    const cli = app({
+      name: 'verso',
+      sub: {
+        dev: cmd(
+          {
+            flags: flags({
+              port: { resolver: Number },
+            }),
+          },
+          (ctx) => {
+            ;({ port } = ctx.flags)
+          },
+        ),
+      },
+    })
+
+    await cli.run(['dev', '--port', '4179'])
+
+    expect(port).toBe(4179)
+    expect(process.exitCode).toBe(0)
+    expect(stderr.text()).toBe('')
+
+    await cli.run(['unknown'])
+
+    expect(process.exitCode).toBe(1)
+    expect(stderr.text()).toContain('> bun verso unknown')
+  })
 })

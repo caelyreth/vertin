@@ -608,6 +608,12 @@ export interface App<
   F extends _Flags = _Flags,
 > {
   /**
+   * Program name used in generated usage and diagnostics. Defaults to the
+   * invoked script basename.
+   */
+  readonly name?: string
+
+  /**
    * Example invocations included in root help.
    */
   readonly examples?: readonly string[]
@@ -649,9 +655,10 @@ export interface RunnableApp<
   F extends _Flags = _Flags,
 > extends App<C, F> {
   /**
-   * Runs the application against the current process arguments.
+   * Runs the application against explicit arguments or the current process
+   * arguments.
    */
-  readonly run: () => Promise<void>
+  readonly run: (argv?: readonly string[]) => Promise<void>
 }
 
 // MARK: - utils

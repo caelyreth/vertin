@@ -20,13 +20,31 @@ function trim_argv(argv: readonly string[]): string[] {
   return [...trimmedStart, ...argv.slice(2)]
 }
 
+function process_argv(): readonly string[] {
+  return typeof Bun !== 'undefined' ? Bun.argv : process.argv
+}
+
+function build_argv(spec: App, argv?: readonly string[]): string[] {
+  const proc = trim_argv(process_argv())
+  const script = spec.name ?? proc[1] ?? ''
+  if (argv === undefined) {
+    return spec.name === undefined
+      ? proc
+      : [proc[0] ?? 'node', script, ...proc.slice(2)]
+  }
+  return [proc[0] ?? 'node', script, ...argv]
+}
+
 /**
  * Prepares schemas, parses one invocation, validates its values, and
  * executes its handler. Internal and application commands share this
  * pipeline.
  */
-export async function run(spec: App): Promise<void> {
-  const argv = trim_argv(Bun.argv)
+export async function run(
+  spec: App,
+  user_argv?: readonly string[],
+): Promise<void> {
+  const argv = build_argv(spec, user_argv)
   const collector = create_collector()
   const root = prepare(spec, internal_commands(spec), collector)
   if (collect_errors(collector)) return

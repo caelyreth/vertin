@@ -656,4 +656,27 @@ describe('runtime context construction', () => {
       'Array resolver must contain a resolver',
     )
   })
+
+  it.each(['', '   ', 'Infinity', '-Infinity'])(
+    'rejects empty and non-finite Number input %j',
+    async (bad) => {
+      const inspect = cmd(
+        { flags: flags({ port: { resolver: Number } }) },
+        () => {},
+      )
+      const memory = memory_collector()
+
+      const ctx = await create_context(
+        { sub: { inspect } },
+        inspect,
+        ['bun', 'tool', 'inspect', `--port=${bad}`],
+        3,
+        memory.collector,
+      )
+
+      expect(ctx.flags.port).toBeUndefined()
+      expect(memory.descriptions()).toEqual(['Invalid flag value'])
+      expect(memory.text()).toContain('is not a valid number')
+    },
+  )
 })

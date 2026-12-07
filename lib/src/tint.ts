@@ -105,7 +105,13 @@ interface _Styler extends Styler {
 function is_color_supported(): boolean {
   const { env, stdout } = process
   if (env.NO_COLOR || env.NODE_DISABLE_COLORS) return false
-  if (env.FORCE_COLOR) return true
+  if (
+    env.FORCE_COLOR &&
+    env.FORCE_COLOR !== '0' &&
+    env.FORCE_COLOR !== 'false'
+  ) {
+    return true
+  }
   return stdout.isTTY === true
 }
 

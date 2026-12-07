@@ -176,4 +176,16 @@ describe('generated help', () => {
     expect(result.stdout).toContain('Usage:')
     expect(result.stdout).toContain('<required>')
   })
+
+  it('uses explicit app name in generated help usage lines', async () => {
+    const result = await invoke_app(
+      {
+        name: 'verso',
+        sub: { dev: cmd({ desc: 'Start dev server' }, () => {}) },
+      },
+      ['--help'],
+    )
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout).toContain('Usage:\n  verso <command>')
+  })
 })
