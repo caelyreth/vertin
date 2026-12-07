@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish and Release
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Verify release tag
+        shell: bash
+        run: |
+          root_ver="$(bun -e 'console.log(JSON.parse(await Bun.file("package.json").text()).version)')"
+          lib_ver="$(bun -e 'console.log(JSON.parse(await Bun.file("lib/package.json").text()).version)')"
+          test "$root_ver" = "$lib_ver"
+          test "$GITHUB_REF_NAME" = "v$lib_ver"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build library
+        run: bun run build
+
+      - name: Sync package metadata
+        run: cp README.md lib/README.md && cp LICENSE lib/LICENSE
+
+      - name: Publish to npm
+        working-directory: lib
+        shell: bash
+        run: |
+          npm --version
+          ver="${GITHUB_REF_NAME#v}"
+          args=(--provenance --access public)
+          if [[ "$ver" == *-* ]]; then
+            args+=(--tag next)
+          fi
+          npm publish "${args[@]}"
+
+      - name: Generate GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx --yes changelogithub@15.0.5 --contributors --emoji false --to "$GITHUB_REF_NAME"
