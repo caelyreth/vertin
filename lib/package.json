@@ -15,7 +15,9 @@
     "directory": "lib"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
   "types": "./dist/index.d.mts",
@@ -27,6 +29,7 @@
     "access": "public"
   },
   "engines": {
-    "bun": ">=1.4.2"
+    "bun": ">=1.4.2",
+    "node": ">=22"
   }
 }
